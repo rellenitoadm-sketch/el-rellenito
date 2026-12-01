@@ -5,6 +5,18 @@
 
 ---
 
+## ⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐ ESTADO 2026-12-01 — Pedidos con foto no entraban, carrito se vaciaba, página lenta (DEPLOYADO `4e282ec`)
+
+**Queja del cliente:** problemas con el carrito, la página es lenta, el pedido no se hace, "cuando envían el comprobante no sale".
+
+- **Causa del pedido que no sale:** la foto del comprobante iba como base64 dentro del JSON de `POST /api/orders`. Foto de celular (3–8 MB, +33 % en base64) pasaba el límite de 4,5 MB del body en Vercel → 413 → "Error al registrar el pedido". Si entraba, `sanitizeOrder` la tiraba (solo aceptaba https), así que el panel nunca veía la foto. `WholesalePage` ni siquiera mandaba la foto.
+- **Arreglo:** `ProofUpload` comprime en el teléfono (`compressProof` en `lib/proof.ts`: 1400 px, JPEG 0,75) y sube al elegir la foto a **`POST /api/orders/proof`** (bytes crudos, máx 3 MB, 5 por minuto por IP, bucket público **`comprobantes`** creado solo por la ruta, nombre aleatorio de 128 bits). `ProofData.imageUrl` es lo que va en `payment_proof_url`; el servidor solo acepta links de ese bucket (`isProofUrl`). Las dos páginas (detal y mayor) lo mandan.
+- **Carrito:** `CartContext` se guarda en **sessionStorage** (`rl_cart_v1`): sobrevive a recargas y a que Android cierre la pestaña al abrir la galería. Si `/api/orders` responde 409 (precios cambiaron) se borra la copia (`forgetSavedCart`), así "recarga la página" sigue dando un carrito limpio.
+- **Lentitud:** con `images.unoptimized` (cuota de Vercel agotada) las fotos salían crudas: 14,5 MB el catálogo, hasta 1,1 MB por foto. Se recomprimieron las 66 fotos únicas a 1000 px WebP q75 (`<nombre>-w1000.webp` en `product-images`) y se cambió `products.image_url`. Catálogo en vivo: **2,5 MB**. Originales NO borrados; mapa para volver atrás en `../salida/Fotos recomprimidas - mapa para volver atras (2026-12-01).json`. Las fotos nuevas que suba el admin ya salen a 1600 px WebP (sharp en `/api/admin/upload`).
+- **Verificado:** `tsc`, `eslint`, `next build`; subida real a Supabase desde local (201, link 200, archivo de prueba borrado); ruta en vivo responde. **Falta:** pedido de prueba desde un teléfono real con foto de cámara (Android y iPhone/HEIC) y ver la foto en el panel.
+
+---
+
 ## ⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐ ESTADO 2026-11-13 — Créditos por cliente + cobrado por motorizado en Cobros (DEPLOYADO `b3d212f`)
 
 **Queja del cliente (foto del panel en Cobros):** "no ve dónde están los créditos de los clientes y cuánto cobraron los motorizados". Lo buscaban en Pedidos al mayor; "Ventas por motorizado" (11/11) sí estaba en producción pero en Ventas → Resumen y solo para admin.
