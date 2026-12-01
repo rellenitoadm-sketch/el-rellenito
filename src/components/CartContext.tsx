@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useRef, useEffect, type ReactNode } from 'react';
 import type { Product, ProductCategory } from '@/lib/products';
 import { unitUsd } from '@/lib/rates';
 import { fritoUnitUsd } from '@/lib/fritos';
@@ -62,12 +62,51 @@ interface CartContextValue {
 
 const CartContext = createContext<CartContextValue | null>(null);
 
+/**
+ * El carrito se guarda en sessionStorage: sobrevive a una recarga y a que Android
+ * cierre la pestaña al abrir la galería/cámara para el comprobante (antes el
+ * cliente volvía y el carrito estaba vacío). No se usa localStorage para no
+ * arrastrar precios viejos de un día a otro.
+ */
+const CART_KEY = 'rl_cart_v1';
+
+/** Olvida la copia guardada (p. ej. si el servidor dice que los precios cambiaron): al recargar, carrito limpio. */
+export function forgetSavedCart() {
+  try { sessionStorage.removeItem(CART_KEY); } catch { /* modo privado / sin storage */ }
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [lastAdded, setLastAdded] = useState<LastAdded | null>(null);
   const addCountRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restoredRef = useRef(false);
+
+  // Restaurar después del primer render (evita diferencias de hidratación).
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(CART_KEY);
+      const saved = raw ? JSON.parse(raw) as unknown : null;
+      if (Array.isArray(saved)) {
+        const valid = saved.filter((i): i is CartItem =>
+          !!i && typeof i.id === 'string' && typeof i.name === 'string' &&
+          typeof i.price_usd === 'number' && Number.isInteger(i.quantity) && i.quantity > 0);
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- restauración única desde storage
+        if (valid.length) setItems(prev => (prev.length ? prev : valid));
+      }
+    } catch { /* storage no disponible o dañado: carrito vacío */ }
+    restoredRef.current = true;
+  }, []);
+
+  // Guardar en cada cambio (después de restaurar, para no pisarlo con []).
+  useEffect(() => {
+    if (!restoredRef.current) return;
+    try {
+      if (items.length) sessionStorage.setItem(CART_KEY, JSON.stringify(items));
+      else sessionStorage.removeItem(CART_KEY);
+    } catch { /* lleno o sin permiso: se sigue sin guardar */ }
+  }, [items]);
 
   const addItem = useCallback((product: Product, opts?: { fritos?: boolean; flavor?: PickedFlavor; quantity?: number }) => {
     const qty = Math.max(1, Math.round(opts?.quantity ?? 1));

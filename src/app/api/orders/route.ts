@@ -9,12 +9,12 @@ import { registerSaleSafely } from '@/lib/inventory.server';
 import { caracasDate, isYmd } from '@/lib/wholesaleOrders';
 import { createWebTicket } from '@/lib/tickets.server';
 import { verifyWebPrices } from '@/lib/orderPrices.server';
+import { isProofUrl } from '@/lib/proof';
 
 const str = (v: unknown, max: number): string | null =>
   typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
 const money = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100000 ? v : null;
-const isHttps = (v: unknown): v is string => typeof v === 'string' && /^https:\/\//.test(v) && v.length <= 600;
 
 /**
  * Lo que llega del navegador NO es de fiar: antes se insertaba tal cual en la tabla,
@@ -63,7 +63,7 @@ function sanitizeOrder(raw: Record<string, unknown>): OrderInsert | string {
     notes: str(raw.notes, 600),
     status: 'pendiente',
     payment_proof_ref: str(raw.payment_proof_ref, 200),
-    payment_proof_url: isHttps(raw.payment_proof_url) ? raw.payment_proof_url : null,
+    payment_proof_url: isProofUrl(raw.payment_proof_url) ? raw.payment_proof_url : null,
     is_wholesale: raw.is_wholesale === true,
     advance_pct: opt(raw.advance_pct),
     advance_usd: opt(raw.advance_usd),

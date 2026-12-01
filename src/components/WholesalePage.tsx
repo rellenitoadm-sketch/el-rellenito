@@ -158,6 +158,7 @@ export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps)
           currency_shown: currency,
           payment_method: paymentMethod,
           payment_proof_ref: proofData?.type === 'reference' ? proofData.reference : null,
+          payment_proof_url: proofData?.type === 'image' ? proofData.imageUrl ?? null : null,
           notes: notes || null,
           status: 'pendiente',
           advance_pct: advancePct,

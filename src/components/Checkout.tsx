@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Truck, Store, X, Loader2, MapPin, CheckCircle, Navigation, AlertCircle, CalendarDays } from 'lucide-react';
-import { useCart } from './CartContext';
+import { useCart, forgetSavedCart } from './CartContext';
 import { useCurrency } from './CurrencyContext';
 import WholesaleDatePicker from './WholesaleDatePicker';
 import PaymentTabs from './PaymentTabs';
@@ -184,7 +184,7 @@ export default function Checkout({ onClose }: CheckoutProps) {
           currency_shown: currency,
           payment_method: paymentMethod,
           payment_proof_ref: proof?.type === 'reference' ? proof.reference : null,
-          payment_proof_url: proof?.type === 'image' ? proof.imagePreview : null,
+          payment_proof_url: proof?.type === 'image' ? proof.imageUrl ?? null : null,
           notes: notes || null,
           status: 'pendiente',
           scheduled_date: selectedDate
@@ -198,6 +198,8 @@ export default function Checkout({ onClose }: CheckoutProps) {
         // Si el servidor rechazó el pedido por una razón concreta (precios cambiados, límite de
         // pedidos…), se le dice al cliente en vez de un error genérico.
         const info = res.status < 500 ? await res.json().catch(() => null) as { error?: string } | null : null;
+        // Precios o productos cambiaron: que "Recarga la página" traiga un carrito limpio.
+        if (res.status === 409) forgetSavedCart();
         setSubmitError(info?.error ?? 'Error al registrar el pedido. Intenta de nuevo.');
         return;
       }
