@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import Header from './Header';
 import Footer from './Footer';
 import NavMenu from './NavMenu';
+import { HelpButton } from './Onboarding';
 import type { OpenStatus } from '@/lib/businessHours';
 
 interface HomeProps {
@@ -42,13 +43,16 @@ export default function Home({ status, onDetal, onMayor, onNavCategory, onNavInf
         onDetalClick={onDetal}
         onMayorClick={onMayor}
         topLeft={
-          <NavMenu
-            variant="hero"
-            triggerTour="home-menu"
-            onMayorClick={onMayor}
-            onCategory={onNavCategory}
-            onInfo={onNavInfo}
-          />
+          <div className="flex items-center gap-2">
+            <NavMenu
+              variant="hero"
+              triggerTour="home-menu"
+              onMayorClick={onMayor}
+              onCategory={onNavCategory}
+              onInfo={onNavInfo}
+            />
+            <HelpButton variant="hero" />
+          </div>
         }
       />
 

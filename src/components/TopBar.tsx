@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { Star } from 'lucide-react';
 import type { OpenStatus } from '@/lib/businessHours';
 import NavMenu from './NavMenu';
+import { HelpButton } from './Onboarding';
 
 /**
  * Slim, always-visible bar at the top of the sticky nav stack.
@@ -44,6 +45,7 @@ export default function TopBar({ status, onMayorClick, onHome }: { status: OpenS
         4.5
       </span>
 
+      <HelpButton />
       <NavMenu onMayorClick={onMayorClick} onHome={onHome} />
     </div>
   );

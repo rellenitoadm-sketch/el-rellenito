@@ -5,7 +5,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, MessageCircle, ExternalLink, MapPin, Clock } from 'lucide-react';
-import GravixLogo from './GravixLogo';
 
 const WA_NUMBER = '584247207067';
 
@@ -176,16 +175,6 @@ export default function Footer() {
         <Link href="/privacidad" className="text-[11px] underline inline-block mt-1" style={{ color: 'var(--text-muted)' }}>
           Política de Privacidad y Cookies
         </Link>
-        <a
-          href="https://www.instagram.com/gravix.acquisition/"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Gravix en Instagram"
-          className="flex items-end justify-center gap-1.5 pt-3 opacity-70 hover:opacity-100 transition-opacity"
-        >
-          <span className="text-[11px] leading-none" style={{ color: 'var(--text-muted)' }}>by</span>
-          <GravixLogo height={20} />
-        </a>
       </div>
     </footer>
   );

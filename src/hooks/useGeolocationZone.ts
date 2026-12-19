@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useSessionState } from './useSessionState';
 import {
   detectZoneFromCoords,
   estimateFromCoords,
@@ -28,12 +29,23 @@ export interface GeolocationZone {
  * referencia.
  *
  * Usado por el checkout al detal y por la página Al Mayor.
+ *
+ * `persistKey`: guarda la ubicación en la pestaña para que no se pierda si el
+ * celular recarga la página mientras el cliente paga en la app del banco.
  */
-export function useGeolocationZone(): GeolocationZone {
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [zone, setZone] = useState<CoordZoneResult | null>(null);
-  const [estimate, setEstimate] = useState<DeliveryEstimate | null>(null);
-  const [address, setAddress] = useState('');
+export function useGeolocationZone(persistKey?: string): GeolocationZone {
+  const [coords, setCoords] = useSessionState<{ lat: number; lng: number } | null>(
+    persistKey ? `${persistKey}_coords` : null,
+    null,
+    raw => {
+      const c = raw as { lat?: unknown; lng?: unknown } | null;
+      return c && typeof c.lat === 'number' && typeof c.lng === 'number' ? { lat: c.lat, lng: c.lng } : null;
+    },
+  );
+  const [address, setAddress] = useSessionState(persistKey ? `${persistKey}_address` : null, '');
+  // Sector y estimado salen de las coordenadas (cálculo local), también al restaurarlas.
+  const zone = useMemo<CoordZoneResult | null>(() => (coords ? detectZoneFromCoords(coords.lat, coords.lng) : null), [coords]);
+  const estimate = useMemo<DeliveryEstimate | null>(() => (coords ? estimateFromCoords(coords.lat, coords.lng) : null), [coords]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -48,8 +60,6 @@ export function useGeolocationZone(): GeolocationZone {
       pos => {
         const { latitude, longitude } = pos.coords;
         setCoords({ lat: latitude, lng: longitude });
-        setZone(detectZoneFromCoords(latitude, longitude));
-        setEstimate(estimateFromCoords(latitude, longitude));
         setLoading(false); // sector/estimado ya listos; la dirección es opcional
         reverseGeocode(latitude, longitude)
           .then(setAddress)
@@ -65,15 +75,13 @@ export function useGeolocationZone(): GeolocationZone {
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
-  }, []);
+  }, [setCoords, setAddress]);
 
   const reset = useCallback(() => {
     setCoords(null);
-    setZone(null);
-    setEstimate(null);
     setAddress('');
     setError('');
-  }, []);
+  }, [setCoords, setAddress]);
 
   return { coords, zone, estimate, address, loading, error, detect, reset };
 }

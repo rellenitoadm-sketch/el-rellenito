@@ -13,8 +13,10 @@ import { X, HelpCircle } from 'lucide-react';
  *
  * Tutoriales del cliente (inicio, catálogo, al mayor, carrito y pago): ya NO se
  * abren solos (la gente se quejaba). Cada pantalla registra su tutorial con
- * `useHelpContext` y el botón flotante «¿Necesitas ayuda con tu pedido?» abre el
- * de la pantalla que esté al frente. Los del panel del equipo siguen saliendo
+ * `useHelpContext`, y el botón «?» (HelpButton) de la barra de arriba o del
+ * encabezado del carrito/pago abre el de la pantalla que esté al frente. También
+ * está en el menú. Patrón Apple (HIG › Onboarding y Offering help): tutorial
+ * opcional, fácil de encontrar y en su lugar, sin tapar el contenido. Los del panel del equipo siguen saliendo
  * solos la primera vez (LocalStorage) con `maybeStart`.
  */
 interface Step {
@@ -186,6 +188,10 @@ interface OnboardingContextValue {
   activeTour: TourId | null;
   /** Registra el tutorial de la pantalla visible; devuelve la función para quitarlo. */
   pushHelp: (which: TourId) => () => void;
+  /** Hay tutorial para la pantalla visible (el botón de ayuda se muestra). */
+  helpAvailable: boolean;
+  /** Abre el tutorial de la pantalla visible. */
+  openHelp: () => void;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -212,7 +218,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     return () => setHelpStack(s => s.filter(x => x.id !== id));
   }, []);
   const helpFor = helpStack.length ? helpStack[helpStack.length - 1].which : null;
-  const onSheet = helpFor === 'cart' || helpFor === 'checkout' || helpFor === 'wcheckout';
+
+  const openHelp = useCallback(() => {
+    if (helpFor) setActive(prev => prev ?? { which: helpFor });
+  }, [helpFor]);
 
   const finish = useCallback((t: ActiveTour) => {
     try { localStorage.setItem(seenKey(t.which, t.scope), '1'); } catch { /* ignore */ }
@@ -220,37 +229,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <OnboardingContext.Provider value={{ maybeStart, activeTour: active?.which ?? null, pushHelp }}>
+    <OnboardingContext.Provider value={{ maybeStart, activeTour: active?.which ?? null, pushHelp, helpAvailable: !!helpFor, openHelp }}>
       {children}
-      <AnimatePresence>
-        {helpFor && !active && (
-          // En catálogo: dentro de la columna de la app (480 px), abajo a la derecha,
-          // por encima del botón del carrito. En carrito y pago (hojas de 92vh):
-          // centrado en la franja oscura de arriba, para no tapar subtotal ni botones.
-          <motion.div
-            key={`help-btn-${onSheet ? 'top' : 'bottom'}`}
-            initial={{ opacity: 0, y: onSheet ? -12 : 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: onSheet ? -12 : 12 }}
-            className="fixed left-0 right-0 z-[60] pointer-events-none"
-            style={onSheet
-              ? { top: 'max(env(safe-area-inset-top, 0px), calc(4vh - 17px))' }
-              : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 92px)' }}
-          >
-            <div className={`mx-auto max-w-[480px] px-3 flex ${onSheet ? 'justify-center' : 'justify-end'}`}>
-              <motion.button
-                onClick={() => setActive({ which: helpFor })}
-                whileTap={{ scale: 0.95 }}
-                className="pointer-events-auto flex items-center gap-1.5 rounded-full px-3 py-2 text-[12.5px] font-semibold shadow-lg"
-                style={{ background: 'var(--surface)', color: 'var(--text-1)', border: '1px solid var(--border)' }}
-              >
-                <HelpCircle className="w-4 h-4" style={{ color: 'var(--brand)' }} />
-                ¿Necesitas ayuda con tu pedido?
-              </motion.button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
       <AnimatePresence>
         {active && <Tour key={`${active.which}_${active.scope ?? ''}`} steps={STEPS[active.which]} onClose={() => finish(active)} />}
       </AnimatePresence>
@@ -262,6 +242,32 @@ export function useOnboarding() {
   const ctx = useContext(OnboardingContext);
   if (!ctx) throw new Error('useOnboarding must be inside OnboardingProvider');
   return ctx;
+}
+
+/**
+ * Botón «?» de ayuda, del mismo tamaño y estilo que el botón del menú. Solo se
+ * ve si la pantalla visible tiene tutorial.
+ * `hero`: sobre el naranja; `default`: sobre blanco; `plain`: en encabezados de hojas.
+ */
+export function HelpButton({ variant = 'default' }: { variant?: 'hero' | 'default' | 'plain' }) {
+  const { helpAvailable, openHelp } = useOnboarding();
+  if (!helpAvailable) return null;
+  const style = variant === 'hero'
+    ? { background: 'rgba(255,255,255,0.2)', color: '#fff', backdropFilter: 'blur(4px)' }
+    : variant === 'default'
+      ? { background: 'var(--surface-2)', color: 'var(--text-1)' }
+      : { color: 'var(--text-2)' };
+  return (
+    <button
+      onClick={openHelp}
+      className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-colors"
+      style={style}
+      aria-label="¿Necesitas ayuda con tu pedido?"
+      title="¿Necesitas ayuda con tu pedido?"
+    >
+      <HelpCircle className="w-[18px] h-[18px]" />
+    </button>
+  );
 }
 
 /** Deja disponible el tutorial `which` en el botón de ayuda mientras la pantalla esté abierta. */

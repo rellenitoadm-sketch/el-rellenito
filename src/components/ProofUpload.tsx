@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Hash, ImageIcon, X, CheckCircle, Loader2 } from 'lucide-react';
 import { compressProof } from '@/lib/proof';
@@ -20,7 +20,13 @@ interface ProofUploadProps {
 }
 
 export default function ProofUpload({ value, onChange }: ProofUploadProps) {
-  const [mode, setMode] = useState<'reference' | 'image'>('reference');
+  // Arranca en el modo del comprobante ya cargado (p. ej. restaurado tras recargar).
+  const [mode, setMode] = useState<'reference' | 'image'>(value?.type ?? 'reference');
+  const valueType = value?.type;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sigue al valor restaurado
+    if (valueType) setMode(valueType);
+  }, [valueType]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const handleReference = (ref: string) => {

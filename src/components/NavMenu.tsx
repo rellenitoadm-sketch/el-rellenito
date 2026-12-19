@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X, Home, Sparkles, ChevronRight, Shield, Info, HelpCircle, MessageSquareWarning, Download, Share } from 'lucide-react';
+import { useOnboarding } from './Onboarding';
 import { useCategories } from './CategoriesContext';
 import { usePwaInstall } from './PwaInstall';
 
@@ -39,6 +40,7 @@ export default function NavMenu({ onMayorClick, onHome, onCategory, onInfo, vari
   const [installHint, setInstallHint] = useState<'ios' | 'generic' | null>(null);
   const { order, labelOf } = useCategories();
   const pwa = usePwaInstall();
+  const { helpAvailable, openHelp } = useOnboarding();
 
   // Cerrar con Escape + bloquear el scroll del fondo mientras está abierto.
   useEffect(() => {
@@ -165,6 +167,13 @@ export default function NavMenu({ onMayorClick, onHome, onCategory, onInfo, vari
                   <span style={{ color: 'var(--brand-deep)', fontWeight: 700 }}>Pedidos al Mayor</span>
                   <ChevronRight className="w-4 h-4 ml-auto" style={{ color: 'var(--text-3)' }} />
                 </button>
+
+                {helpAvailable && (
+                  <button onClick={() => { setOpen(false); setTimeout(openHelp, 300); }} className="nav-row">
+                    <HelpCircle className="w-[18px] h-[18px]" style={{ color: 'var(--brand)' }} />
+                    <span style={{ fontWeight: 600 }}>¿Necesitas ayuda con tu pedido?</span>
+                  </button>
+                )}
 
                 {/* Instalar la app (PWA) — botón permanente, salvo si ya está instalada. */}
                 {pwa && !pwa.isStandalone && (

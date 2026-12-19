@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Trash2, Plus, Minus, Lock, Flame } from 'lucide-react';
 import Image from 'next/image';
@@ -11,12 +11,14 @@ import { unitUsd, unitCop, isWholesaleQty, wholesaleThreshold, isPricedIn, cartT
 import { fritoUnitUsd, fritoUnitCop, FRITO_SURCHARGE } from '@/lib/fritos';
 import Upsell from './Upsell';
 import Checkout from './Checkout';
-import { useHelpContext } from './Onboarding';
+import { useHelpContext, HelpButton } from './Onboarding';
+import { useSessionState } from '@/hooks/useSessionState';
 
 export default function Cart() {
   const { items, isOpen, closeCart, removeItem, updateQty, setItemFritos, itemCount } = useCart();
   const { format, rates, currency } = useCurrency();
-  const [showCheckout, setShowCheckout] = useState(false);
+  // El paso de pago también se guarda (el cliente sale a pagar y vuelve aquí).
+  const [showCheckout, setShowCheckout] = useSessionState('checkout_open', false, raw => raw === true);
 
   // Cerrar con tecla Escape (accesibilidad / teclado).
   useEffect(() => {
@@ -78,6 +80,7 @@ export default function Cart() {
                   </h2>
                   <div className="flex items-center gap-2">
                     <CurrencySelector tourId="cart-currency" />
+                    <HelpButton variant="plain" />
                     <button onClick={closeCart} aria-label="Cerrar carrito" className="p-1 hover:opacity-70 transition-opacity" style={{ color: 'var(--text-muted)' }}>
                       <X className="w-5 h-5" />
                     </button>

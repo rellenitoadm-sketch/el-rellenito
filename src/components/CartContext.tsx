@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useCallback, useRef, useEffect, ty
 import type { Product, ProductCategory } from '@/lib/products';
 import { unitUsd } from '@/lib/rates';
 import { fritoUnitUsd } from '@/lib/fritos';
+import { useSessionState } from '@/hooks/useSessionState';
 
 export interface CartItem {
   id: string;
@@ -77,7 +78,8 @@ export function forgetSavedCart() {
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
-  const [isOpen, setIsOpen] = useState(false);
+  // Abierto/cerrado se guarda: al volver de la app del banco el carrito sigue abierto.
+  const [isOpen, setIsOpen] = useSessionState('cart_open', false, raw => raw === true);
   const [lastAdded, setLastAdded] = useState<LastAdded | null>(null);
   const addCountRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -173,8 +175,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearCart = useCallback(() => setItems([]), []);
-  const openCart = useCallback(() => setIsOpen(true), []);
-  const closeCart = useCallback(() => setIsOpen(false), []);
+  const openCart = useCallback(() => setIsOpen(true), [setIsOpen]);
+  const closeCart = useCallback(() => setIsOpen(false), [setIsOpen]);
 
   // Total efectivo: tarifa al mayor por ítem según su umbral + recargo de fritos.
   const totalUsd = items.reduce((sum, i) => sum + (unitUsd(i, i.quantity) + fritoUnitUsd(i)) * i.quantity, 0);

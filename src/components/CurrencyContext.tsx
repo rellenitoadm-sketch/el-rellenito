@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import type { ExchangeRates } from '@/lib/rates';
 import { formatPrice } from '@/lib/rates';
+import { useSessionState } from '@/hooks/useSessionState';
 
 export type Currency = 'COP' | 'USD' | 'BS';
 
@@ -28,7 +29,8 @@ const FALLBACK_RATES: ExchangeRates = {
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
-  const [currency, setCurrency] = useState<Currency>('COP');
+  const [currency, setCurrency] = useSessionState<Currency>('currency', 'COP',
+    raw => (raw === 'COP' || raw === 'USD' || raw === 'BS' ? raw : undefined));
   const [rates, setRates] = useState<ExchangeRates>(FALLBACK_RATES);
   const [isLoading, setIsLoading] = useState(true);
 

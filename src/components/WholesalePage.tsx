@@ -8,7 +8,9 @@ import { useProducts } from './ProductsContext';
 import { useCategories } from './CategoriesContext';
 import { useCurrency } from './CurrencyContext';
 import { useProductModal } from './ProductModal';
-import { useHelpContext } from './Onboarding';
+import { useHelpContext, HelpButton } from './Onboarding';
+import { useSessionState, clearSessionState, reviveDate } from '@/hooks/useSessionState';
+import { reviveProof } from './Checkout';
 import NavMenu from './NavMenu';
 import FilterRow, { type ViewMode } from './FilterRow';
 import WholesaleDatePicker from './WholesaleDatePicker';
@@ -35,6 +37,9 @@ interface WholesalePageProps {
   onNavInfo?: (id: string) => void;
 }
 
+const WCO = 'wco_';
+const WCO_KEYS = ['cart', 'open', 'date', 'time', 'name', 'phone', 'notes', 'address', 'pay', 'advance', 'proof', 'loc_coords', 'loc_address'].map(k => WCO + k);
+
 export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps) {
   const { format, rates, currency } = useCurrency();
   const { products } = useProducts();
@@ -56,18 +61,21 @@ export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps)
       .filter(g => g.items.length > 0);
   }, [products, order, search]);
 
-  const [cart, setCart] = useState<WholesaleCartItem[]>([]);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  // Carrito y formulario al mayor se guardan en la pestaña: si el cliente sale a
+  // pagar el anticipo en la app del banco y el celular recarga, vuelve igual.
+  const [cart, setCart] = useSessionState<WholesaleCartItem[]>(WCO + 'cart', [], r =>
+    Array.isArray(r) ? (r as WholesaleCartItem[]).filter(i => i && typeof i.id === 'string' && typeof i.price_usd === 'number' && i.qty > 0) : []);
+  const [checkoutOpen, setCheckoutOpen] = useSessionState(WCO + 'open', false, r => r === true);
 
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
-  const [notes, setNotes] = useState('');
-  const [manualAddress, setManualAddress] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('pago_movil');
-  const [advancePct, setAdvancePct] = useState(50);
-  const [proofData, setProofData] = useState<ProofData | null>(null);
+  const [selectedDate, setSelectedDate] = useSessionState<Date | null>(WCO + 'date', null, reviveDate);
+  const [selectedTime, setSelectedTime] = useSessionState<string | null>(WCO + 'time', null);
+  const [name, setName] = useSessionState(WCO + 'name', '');
+  const [whatsapp, setWhatsapp] = useSessionState(WCO + 'phone', '');
+  const [notes, setNotes] = useSessionState(WCO + 'notes', '');
+  const [manualAddress, setManualAddress] = useSessionState(WCO + 'address', '');
+  const [paymentMethod, setPaymentMethod] = useSessionState<PaymentMethodId>(WCO + 'pay', 'pago_movil');
+  const [advancePct, setAdvancePct] = useSessionState(WCO + 'advance', 50, r => (typeof r === 'number' && r >= 50 && r <= 100 ? r : 50));
+  const [proofData, setProofData] = useSessionState<ProofData | null>(WCO + 'proof', null, reviveProof);
   const [submitted, setSubmitted] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(false);
@@ -82,7 +90,7 @@ export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps)
     error: gpsError,
     detect: handleGPS,
     reset: resetLoc,
-  } = useGeolocationZone();
+  } = useGeolocationZone(WCO + 'loc');
 
   const addToCart = (id: string, name: string, price_usd: number, price_cop?: number | null, qty = 1) => {
     setCart(prev => {
@@ -170,6 +178,8 @@ export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps)
 
       const data = await res.json() as { ticket?: Ticket | null };
       setTicket(data.ticket ?? null);
+      // Pedido hecho: lo guardado ya no sirve, y al recargar vuelve al inicio.
+      clearSessionState(...WCO_KEYS, 'view');
       setSubmitted(true);
     } catch {
       setSubmitError('Error de conexión. Intenta de nuevo.');
@@ -211,6 +221,7 @@ export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps)
             <p className="text-white font-bold text-sm uppercase tracking-wide">Pedidos Al Mayor</p>
             <p className="text-white/80 text-[10px]">Precios especiales · Agenda con 24h de anticipación</p>
           </div>
+          <HelpButton variant="hero" />
           <NavMenu
             variant="hero"
             triggerTour="wmayor-menu"
@@ -419,9 +430,12 @@ export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps)
                   <h2 className="font-bold uppercase tracking-wide text-sm" style={{ color: 'var(--text-primary)' }}>
                     Tu pedido al mayor
                   </h2>
+                  <div className="flex items-center gap-1">
+                  <HelpButton variant="plain" />
                   <button onClick={() => setCheckoutOpen(false)} aria-label="Cerrar" className="p-1" style={{ color: 'var(--text-muted)' }}>
                     <X className="w-5 h-5" />
                   </button>
+                  </div>
                 </div>
 
                 {/* Scrollable content */}

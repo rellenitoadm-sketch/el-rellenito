@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSessionState } from '@/hooks/useSessionState';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import Home from '@/components/Home';
 import Header from '@/components/Header';
@@ -24,7 +25,10 @@ import { getOpenStatus, type OpenStatus } from '@/lib/businessHours';
 type AppView = 'home' | 'detal' | 'mayor';
 
 export default function HomePage() {
-  const [view, setView] = useState<AppView>('home');
+  // La vista se guarda: si el celular recarga la página mientras el cliente paga
+  // en la app del banco, vuelve a la misma pantalla (no al inicio).
+  const [view, setView] = useSessionState<AppView>('view', 'home',
+    raw => (raw === 'home' || raw === 'detal' || raw === 'mayor' ? raw : undefined));
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [status, setStatus] = useState<OpenStatus>({ open: true, label: 'Abierto · Hasta las 7 PM' });
@@ -38,6 +42,35 @@ export default function HomePage() {
 
   // Ayuda a pedido: tutorial de Home o del catálogo "Al Detal" (Al Mayor registra el suyo).
   useHelpContext(view === 'home' ? 'home' : view === 'detal' ? 'catalog' : null);
+
+  // Posición del scroll: se guarda al salir de la app y se recupera al volver
+  // (reintenta un rato porque los productos cargan después).
+  useEffect(() => {
+    const KEY = 'rl_ui_scroll';
+    const save = () => {
+      try { sessionStorage.setItem(KEY, String(Math.round(window.scrollY))); } catch { /* ignore */ }
+    };
+    const onVis = () => { if (document.visibilityState === 'hidden') save(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', save);
+    let target = 0;
+    try { target = Number(sessionStorage.getItem(KEY)) || 0; } catch { /* ignore */ }
+    let tries = 0;
+    const id = target > 0 ? window.setInterval(() => {
+      window.scrollTo(0, target);
+      if (Math.abs(window.scrollY - target) < 4 || ++tries > 30) window.clearInterval(id);
+    }, 100) : 0;
+    const stop = () => window.clearInterval(id);
+    window.addEventListener('touchstart', stop, { once: true });
+    window.addEventListener('wheel', stop, { once: true });
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', save);
+      window.removeEventListener('touchstart', stop);
+      window.removeEventListener('wheel', stop);
+      stop();
+    };
+  }, []);
 
   // Navegación desde el menú hamburguesa de Home/Al Mayor.
   // Categoría → abre el catálogo Al Detal y se desplaza a su sección.

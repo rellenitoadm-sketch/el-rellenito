@@ -15,10 +15,11 @@ import type { Ticket } from '@/lib/tickets';
 import { estimateForZone, globalDeliveryRange, type DeliveryEstimate } from '@/lib/zoneDetection';
 import { unitUsd, unitCop, isWholesaleQty, wholesaleThreshold } from '@/lib/rates';
 import { fritoUnitCop, hasFrito } from '@/lib/fritos';
-import { useHelpContext } from './Onboarding';
+import { useHelpContext, HelpButton } from './Onboarding';
 import { type PaymentMethodId } from '@/lib/payments';
 import { useGeolocationZone } from '@/hooks/useGeolocationZone';
 import CurrencySelector from './CurrencySelector';
+import { useSessionState, clearSessionState, reviveDate } from '@/hooks/useSessionState';
 
 interface CheckoutProps {
   onClose: () => void;
@@ -30,6 +31,18 @@ type LocMode = 'gps' | 'text';
 const retiroZone = deliveryZones.find(z => z.id === 'retiro')!;
 const sectorOptions = deliveryZones.filter(z => z.id !== 'retiro' && z.active);
 const GLOBAL_RANGE = globalDeliveryRange();
+
+// Lo que el cliente llena se guarda en la pestaña: si sale a la app del banco a
+// pagar y el celular recarga la página, al volver lo encuentra igual.
+const CO = 'co_';
+const CO_KEYS = ['delivery', 'locmode', 'address', 'refs', 'zone', 'date', 'time', 'name', 'phone', 'notes', 'pay', 'proof', 'loc_coords', 'loc_address'].map(k => CO + k);
+export const reviveProof = (raw: unknown): ProofData | null => {
+  // La vista previa blob: muere al recargar; se usa el link ya subido.
+  const p = raw as ProofData | null;
+  if (!p || (p.type !== 'reference' && p.type !== 'image')) return null;
+  if (p.type === 'image') return p.imageUrl ? { type: 'image', imageUrl: p.imageUrl, imagePreview: p.imageUrl } : null;
+  return p.reference ? { type: 'reference', reference: p.reference } : null;
+};
 
 function fadeUp(delay: number) {
   return {
@@ -48,7 +61,7 @@ export default function Checkout({ onClose }: CheckoutProps) {
   const [step, setStep] = useState<Step>('form');
   const [ticket, setTicket] = useState<Ticket | null>(null);
 
-  const [deliveryType, setDeliveryType] = useState<'delivery' | 'retiro'>('delivery');
+  const [deliveryType, setDeliveryType] = useSessionState<'delivery' | 'retiro'>(CO + 'delivery', 'delivery', r => (r === 'retiro' ? 'retiro' : 'delivery'));
 
   // Ubicación: por GPS (estimado automático) o por dirección escrita a mano.
   const {
@@ -59,23 +72,23 @@ export default function Checkout({ onClose }: CheckoutProps) {
     error: gpsError,
     detect: handleGPS,
     reset: resetLocation,
-  } = useGeolocationZone();
+  } = useGeolocationZone(CO + 'loc');
 
-  const [locMode, setLocMode] = useState<LocMode>('gps');
-  const [addressText, setAddressText] = useState('');
-  const [references, setReferences] = useState('');
-  const [selectedZoneId, setSelectedZoneId] = useState('');
+  const [locMode, setLocMode] = useSessionState<LocMode>(CO + 'locmode', 'gps', r => (r === 'text' ? 'text' : 'gps'));
+  const [addressText, setAddressText] = useSessionState(CO + 'address', '');
+  const [references, setReferences] = useSessionState(CO + 'refs', '');
+  const [selectedZoneId, setSelectedZoneId] = useSessionState(CO + 'zone', '');
 
   // Agenda de entrega/retiro: calendario + franja horaria (igual que Al Mayor,
   // pero con `allowSameDay` para poder pedir el mismo día).
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useSessionState<Date | null>(CO + 'date', null, reviveDate);
+  const [selectedTime, setSelectedTime] = useSessionState<string | null>(CO + 'time', null);
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [notes, setNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('pago_movil');
-  const [proof, setProof] = useState<ProofData | null>(null);
+  const [name, setName] = useSessionState(CO + 'name', '');
+  const [phone, setPhone] = useSessionState(CO + 'phone', '');
+  const [notes, setNotes] = useSessionState(CO + 'notes', '');
+  const [paymentMethod, setPaymentMethod] = useSessionState<PaymentMethodId>(CO + 'pay', 'pago_movil');
+  const [proof, setProof] = useSessionState<ProofData | null>(CO + 'proof', null, reviveProof);
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -194,7 +207,7 @@ export default function Checkout({ onClose }: CheckoutProps) {
         // pedidos…), se le dice al cliente en vez de un error genérico.
         const info = res.status < 500 ? await res.json().catch(() => null) as { error?: string } | null : null;
         // Precios o productos cambiaron: que "Recarga la página" traiga un carrito limpio.
-        if (res.status === 409) forgetSavedCart();
+        if (res.status === 409) { forgetSavedCart(); clearSessionState('checkout_open', 'cart_open'); }
         setSubmitError(info?.error ?? 'Error al registrar el pedido. Intenta de nuevo.');
         return;
       }
@@ -202,6 +215,8 @@ export default function Checkout({ onClose }: CheckoutProps) {
       const data = await res.json() as { ticket?: Ticket | null };
       setTicket(data.ticket ?? null);
       clearCart();
+      // Pedido hecho: lo guardado ya no sirve (al recargar, empieza limpio).
+      clearSessionState(...CO_KEYS, 'checkout_open', 'cart_open');
       setStep('success');
     } catch {
       setSubmitError('Error de conexión. Intenta de nuevo.');
@@ -237,6 +252,7 @@ export default function Checkout({ onClose }: CheckoutProps) {
         <h2 className="font-bold text-base uppercase tracking-wide" style={{ color: 'var(--text-1)' }}>Finalizar pedido</h2>
         <div className="flex items-center gap-2">
           <CurrencySelector tourId="checkout-currency" />
+          <HelpButton variant="plain" />
           <button onClick={onClose} aria-label="Cerrar" className="p-1" style={{ color: 'var(--text-3)' }}>
             <X className="w-5 h-5" />
           </button>
