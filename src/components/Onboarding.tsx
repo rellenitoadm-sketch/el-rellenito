@@ -1,15 +1,21 @@
 'use client';
 
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X } from 'lucide-react';
+import { X, HelpCircle } from 'lucide-react';
 
 /**
  * Onboarding interactivo guiado por pasos. Oscurece la pantalla y resalta
  * (spotlight) secuencialmente cada parte explicada mediante un recorte hecho con
  * box-shadow sobre el rect del elemento (se mide en runtime). El spotlight se
  * mueve con animación de resorte y late suavemente; la tarjeta entra/sale con
- * transición por paso. Cada tutorial se muestra UNA sola vez (LocalStorage).
+ * transición por paso.
+ *
+ * Tutoriales del cliente (inicio, catálogo, al mayor, carrito y pago): ya NO se
+ * abren solos (la gente se quejaba). Cada pantalla registra su tutorial con
+ * `useHelpContext` y el botón flotante «¿Necesitas ayuda con tu pedido?» abre el
+ * de la pantalla que esté al frente. Los del panel del equipo siguen saliendo
+ * solos la primera vez (LocalStorage) con `maybeStart`.
  */
 interface Step {
   /** Valor del atributo data-tour del elemento a resaltar. */
@@ -178,6 +184,8 @@ interface OnboardingContextValue {
   maybeStart: (which: TourId, scope?: string) => void;
   /** Tutorial en curso (o null). Lo usan banners/overlays para no estorbar. */
   activeTour: TourId | null;
+  /** Registra el tutorial de la pantalla visible; devuelve la función para quitarlo. */
+  pushHelp: (which: TourId) => () => void;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -194,14 +202,55 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // Pila de pantallas con ayuda disponible: manda la última que se abrió
+  // (ej. el pago queda encima del carrito, y el carrito encima del catálogo).
+  const [helpStack, setHelpStack] = useState<{ id: number; which: TourId }[]>([]);
+  const helpSeq = useRef(0);
+  const pushHelp = useCallback((which: TourId) => {
+    const id = ++helpSeq.current;
+    setHelpStack(s => [...s, { id, which }]);
+    return () => setHelpStack(s => s.filter(x => x.id !== id));
+  }, []);
+  const helpFor = helpStack.length ? helpStack[helpStack.length - 1].which : null;
+  const onSheet = helpFor === 'cart' || helpFor === 'checkout' || helpFor === 'wcheckout';
+
   const finish = useCallback((t: ActiveTour) => {
     try { localStorage.setItem(seenKey(t.which, t.scope), '1'); } catch { /* ignore */ }
     setActive(null);
   }, []);
 
   return (
-    <OnboardingContext.Provider value={{ maybeStart, activeTour: active?.which ?? null }}>
+    <OnboardingContext.Provider value={{ maybeStart, activeTour: active?.which ?? null, pushHelp }}>
       {children}
+      <AnimatePresence>
+        {helpFor && !active && (
+          // En catálogo: dentro de la columna de la app (480 px), abajo a la derecha,
+          // por encima del botón del carrito. En carrito y pago (hojas de 92vh):
+          // centrado en la franja oscura de arriba, para no tapar subtotal ni botones.
+          <motion.div
+            key={`help-btn-${onSheet ? 'top' : 'bottom'}`}
+            initial={{ opacity: 0, y: onSheet ? -12 : 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: onSheet ? -12 : 12 }}
+            className="fixed left-0 right-0 z-[60] pointer-events-none"
+            style={onSheet
+              ? { top: 'max(env(safe-area-inset-top, 0px), calc(4vh - 17px))' }
+              : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 92px)' }}
+          >
+            <div className={`mx-auto max-w-[480px] px-3 flex ${onSheet ? 'justify-center' : 'justify-end'}`}>
+              <motion.button
+                onClick={() => setActive({ which: helpFor })}
+                whileTap={{ scale: 0.95 }}
+                className="pointer-events-auto flex items-center gap-1.5 rounded-full px-3 py-2 text-[12.5px] font-semibold shadow-lg"
+                style={{ background: 'var(--surface)', color: 'var(--text-1)', border: '1px solid var(--border)' }}
+              >
+                <HelpCircle className="w-4 h-4" style={{ color: 'var(--brand)' }} />
+                ¿Necesitas ayuda con tu pedido?
+              </motion.button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {active && <Tour key={`${active.which}_${active.scope ?? ''}`} steps={STEPS[active.which]} onClose={() => finish(active)} />}
       </AnimatePresence>
@@ -213,6 +262,15 @@ export function useOnboarding() {
   const ctx = useContext(OnboardingContext);
   if (!ctx) throw new Error('useOnboarding must be inside OnboardingProvider');
   return ctx;
+}
+
+/** Deja disponible el tutorial `which` en el botón de ayuda mientras la pantalla esté abierta. */
+export function useHelpContext(which: TourId | null) {
+  const { pushHelp } = useOnboarding();
+  useEffect(() => {
+    if (!which) return;
+    return pushHelp(which);
+  }, [which, pushHelp]);
 }
 
 const PAD = 8; // margen del recorte alrededor del elemento

@@ -17,7 +17,7 @@ import CookieBanner from '@/components/CookieBanner';
 import Footer from '@/components/Footer';
 import WholesalePage from '@/components/WholesalePage';
 import InstallPrompt from '@/components/InstallPrompt';
-import { useOnboarding } from '@/components/Onboarding';
+import { useHelpContext } from '@/components/Onboarding';
 import { getOpenStatus, type OpenStatus } from '@/lib/businessHours';
 
 // Arquitectura de 3 vistas: Home informativo, catálogo Al Detal y catálogo Al Mayor.
@@ -28,7 +28,6 @@ export default function HomePage() {
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [status, setStatus] = useState<OpenStatus>({ open: true, label: 'Abierto · Hasta las 7 PM' });
-  const { maybeStart } = useOnboarding();
 
   // Compute open/closed client-side (TZ-correct) and refresh every minute.
   useEffect(() => {
@@ -37,13 +36,8 @@ export default function HomePage() {
     return () => clearInterval(t);
   }, []);
 
-  // Tutoriales: Home la primera vez que se entra; catálogo al entrar a "Al Detal".
-  useEffect(() => {
-    const which = view === 'home' ? 'home' : view === 'detal' ? 'catalog' : null;
-    if (!which) return;
-    const t = setTimeout(() => maybeStart(which), 700);
-    return () => clearTimeout(t);
-  }, [view, maybeStart]);
+  // Ayuda a pedido: tutorial de Home o del catálogo "Al Detal" (Al Mayor registra el suyo).
+  useHelpContext(view === 'home' ? 'home' : view === 'detal' ? 'catalog' : null);
 
   // Navegación desde el menú hamburguesa de Home/Al Mayor.
   // Categoría → abre el catálogo Al Detal y se desplaza a su sección.

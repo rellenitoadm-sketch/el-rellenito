@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Truck, Store, X, Loader2, MapPin, CheckCircle, Navigation, AlertCircle, CalendarDays } from 'lucide-react';
 import { useCart, forgetSavedCart } from './CartContext';
@@ -15,7 +15,7 @@ import type { Ticket } from '@/lib/tickets';
 import { estimateForZone, globalDeliveryRange, type DeliveryEstimate } from '@/lib/zoneDetection';
 import { unitUsd, unitCop, isWholesaleQty, wholesaleThreshold } from '@/lib/rates';
 import { fritoUnitCop, hasFrito } from '@/lib/fritos';
-import { useOnboarding } from './Onboarding';
+import { useHelpContext } from './Onboarding';
 import { type PaymentMethodId } from '@/lib/payments';
 import { useGeolocationZone } from '@/hooks/useGeolocationZone';
 import CurrencySelector from './CurrencySelector';
@@ -41,13 +41,8 @@ function fadeUp(delay: number) {
 
 export default function Checkout({ onClose }: CheckoutProps) {
   const { items, totalUsd, clearCart } = useCart();
-  const { maybeStart } = useOnboarding();
-
-  // Tutorial al momento de hacer el pedido (primera vez que se abre el checkout).
-  useEffect(() => {
-    const t = setTimeout(() => maybeStart('checkout'), 500);
-    return () => clearTimeout(t);
-  }, [maybeStart]);
+  // Ayuda a pedido: tutorial del pago mientras el checkout está abierto.
+  useHelpContext('checkout');
   const { rates, currency, format } = useCurrency();
 
   const [step, setStep] = useState<Step>('form');

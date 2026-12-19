@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Minus, Plus, ShoppingBag, X, CalendarDays, MapPin, Navigation, Loader2, AlertCircle, Lock } from 'lucide-react';
@@ -8,7 +8,7 @@ import { useProducts } from './ProductsContext';
 import { useCategories } from './CategoriesContext';
 import { useCurrency } from './CurrencyContext';
 import { useProductModal } from './ProductModal';
-import { useOnboarding } from './Onboarding';
+import { useHelpContext } from './Onboarding';
 import NavMenu from './NavMenu';
 import FilterRow, { type ViewMode } from './FilterRow';
 import WholesaleDatePicker from './WholesaleDatePicker';
@@ -42,13 +42,8 @@ export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps)
   const { open: openDetail } = useProductModal();
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
-  const { maybeStart } = useOnboarding();
-
-  // Tutorial de la sección Al Mayor la primera vez que se entra.
-  useEffect(() => {
-    const t = setTimeout(() => maybeStart('mayor'), 600);
-    return () => clearTimeout(t);
-  }, [maybeStart]);
+  // Ayuda a pedido: tutorial de la sección Al Mayor.
+  useHelpContext('mayor');
 
   const WHOLESALE_BY_CAT = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -102,13 +97,9 @@ export default function WholesalePage({ onBack, onNavInfo }: WholesalePageProps)
     else setCart(prev => prev.map(i => i.id === id ? { ...i, qty } : i));
   };
 
-  // Tutorial del checkout mayorista la primera vez que se abre (tiene su propio
-  // flujo: resumen, agenda, datos+dirección, anticipo y confirmación).
-  useEffect(() => {
-    if (!checkoutOpen) return;
-    const t = setTimeout(() => maybeStart('wcheckout'), 450);
-    return () => clearTimeout(t);
-  }, [checkoutOpen, maybeStart]);
+  // Ayuda a pedido: tutorial del checkout mayorista mientras está abierto
+  // (resumen, agenda, datos+dirección, anticipo y confirmación).
+  useHelpContext(checkoutOpen ? 'wcheckout' : null);
 
   const totalUsd = cart.reduce((s, i) => s + i.price_usd * i.qty, 0);
   const totalCop = cart.reduce((s, i) => s + toCop(i.price_usd, i.price_cop, rates) * i.qty, 0);

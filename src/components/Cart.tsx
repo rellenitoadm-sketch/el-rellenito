@@ -11,12 +11,11 @@ import { unitUsd, unitCop, isWholesaleQty, wholesaleThreshold, isPricedIn, cartT
 import { fritoUnitUsd, fritoUnitCop, FRITO_SURCHARGE } from '@/lib/fritos';
 import Upsell from './Upsell';
 import Checkout from './Checkout';
-import { useOnboarding } from './Onboarding';
+import { useHelpContext } from './Onboarding';
 
 export default function Cart() {
   const { items, isOpen, closeCart, removeItem, updateQty, setItemFritos, itemCount } = useCart();
   const { format, rates, currency } = useCurrency();
-  const { maybeStart } = useOnboarding();
   const [showCheckout, setShowCheckout] = useState(false);
 
   // Cerrar con tecla Escape (accesibilidad / teclado).
@@ -27,13 +26,8 @@ export default function Cart() {
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, closeCart]);
 
-  // Tutorial del carrito: la primera vez que se abre con productos (UI congelada).
-  useEffect(() => {
-    if (isOpen && items.length > 0 && !showCheckout) {
-      const t = setTimeout(() => maybeStart('cart'), 450);
-      return () => clearTimeout(t);
-    }
-  }, [isOpen, items.length, showCheckout, maybeStart]);
+  // Ayuda a pedido: tutorial del carrito mientras está abierto con productos.
+  useHelpContext(isOpen && items.length > 0 && !showCheckout ? 'cart' : null);
 
   // Totales SOLO de ítems con precio nativo en la moneda activa. Los bloqueados
   // (sin precio en esta moneda) no suman y no dejan finalizar el pedido.
